@@ -33,7 +33,7 @@ pictures.saveHistory();
 
 // set up the sequence
 const sequenceFile = path.join(pictures.configDirectory, '/sequence.json'),
-      sequence = Sequence.loadConfig(sequenceFile, pictures) || new Sequence(pictures.length);
+      sequence = Sequence.loadConfig(sequenceFile, pictures) || new Sequence({ pictures });
 sequence.length = pictures.length;
 sequence.saveConfig(sequenceFile);
 
@@ -84,6 +84,8 @@ function formatCaption(picture, when) {
 
 function reloadPictures() {
   pictures.reload();
+  sequence.length = pictures.length;
+  sequence.saveConfig(sequenceFile);
   todaysPicture();
 }
 
@@ -94,6 +96,18 @@ function template(source, params) {
     else
       return '';
   });
+}
+
+/**
+ * Highlight the menu item which links to the given option, if there is one.
+ * @param {string} source - the page HTML
+ * @param {string} name - query parameter name
+ * @param {string} value - current value
+ * @return {string} updated HTML
+ */
+function markActive(source, name, value) {
+  const link = `<a href="?${name}=${value}">`;
+  return source.replace(`<li>${link}`, () => `<li class="active" aria-current="true">${link}`);
 }
 
 router.get(['/', '/index.html', '/manage', '/manage.html'], function(req, res, next) {
@@ -164,7 +178,10 @@ router.get(['/', '/index.html', '/manage', '/manage.html'], function(req, res, n
 
   // generate the page
   var parts = [];
-  parts.push(template(manageHeader, params));
+  let header = template(manageHeader, params);
+  header = markActive(header, 'sort', (sort || 'name').toLowerCase());
+  header = markActive(header, 'select', sequence.selector);
+  parts.push(header);
   parts.push(' <div class="container">\n');
 
   parts.push(`  <div id="feedback">\n`);

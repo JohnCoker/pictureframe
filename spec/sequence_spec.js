@@ -105,6 +105,17 @@ describe("sequence", function() {
         expect(seq.length).toBe(0);
         expect(seq.increment).toBe(30);
       });
+      it("pictures", function() {
+        let pictures = new Pictures(SAMPLES);
+        let seq = new Sequence({ pictures, selector: 'unshown' });
+        expect(seq.length).toBe(0);
+        expect(seq.index(1)).toBe(0);
+
+        pictures.reload();
+        seq.length = pictures.length;
+        expect(seq.length).toBe(3);
+        expect(pictures.byIndex(seq.index(1))).toBeDefined();
+      });
     });
     describe("with length value", function() {
       it("setup", function() {
@@ -144,6 +155,21 @@ describe("sequence", function() {
         expect(seq.pictures).toBe(pictures);
         expect(seq.config).toEqual({ length: pictures.length, increment: 1, selector: 'unshown' });
       });
+    });
+  });
+
+  describe("set selector", function() {
+    let pictures = new Pictures(SAMPLES);
+    pictures.reload();
+    ['rotate', 'random', 'unshown'].forEach(name => {
+      it(name, function() {
+        let seq = new Sequence({ pictures, selector: name == 'random' ? 'rotate' : 'random' });
+        seq.selector = name;
+        expect(seq.selector).toBe(name);
+      });
+    });
+    it("invalid", function() {
+      expect(() => { new Sequence(3).selector = 'other'; }).toThrow();
     });
   });
 
@@ -291,6 +317,26 @@ describe("sequence", function() {
         expect(counts[0]).toBeLessThan(counts[2]);
         expect(counts[1]).toBeLessThan(counts[2]);
       });
+      it("favors longest ago with many pictures", function() {
+        const N = 500, DRAWS = 10_000;
+        let many = new Pictures(SAMPLES);
+        // index 0 was shown the longest ago
+        many.$list = Array.from({ length: N }, (_, i) => ({
+          file: `${i}.jpg`,
+          lastShown: new Date(2020, 0, 1 + i),
+        }));
+        let seq = new Sequence({ pictures: many, selector: 'unshown' });
+        // a realistic day number, since it must not affect the weighting (fixed so draws repeat)
+        let today = Sequence.dateToNumber(new Date(2026, 0, 1));
+        let counts = new Array(N).fill(0);
+        for (let n = 0; n < DRAWS; n++)
+          counts[seq.index(today + n)]++;
+
+        let share = (from, to) => counts.slice(from, to).reduce((s, c) => s + c, 0) / DRAWS;
+        let expected = (from, to) => Math.log((to + 1) / (from + 1)) / Math.log(N + 1);
+        [[0, 1], [1, 10], [10, 50], [50, 250], [250, N]].forEach(([from, to]) =>
+          expect(share(from, to)).toBeCloseTo(expected(from, to), 1));
+      });
     });
   });
 
@@ -325,6 +371,20 @@ describe("sequence", function() {
       expect(sequence).toBeDefined();
       expect(sequence.length).toBe(orig.length);
       expect(sequence.increment).toBe(orig.increment);
+    });
+    it("picture count changed", function() {
+      let saved = new Sequence({ length: 200, selector: 'rotate' });
+      expect(saved.increment).toBe(7);
+      saved.saveConfig(path);
+
+      // 7 is not coprime with 105, so keeping it would skip pictures
+      let pictures = new Pictures(SAMPLES);
+      pictures.$list = Array.from({ length: 105 }, (_, i) => ({ file: `${i}.jpg` }));
+      let sequence = Sequence.loadConfig(path, pictures);
+      expect(sequence.length).toBe(105);
+      expect(sequence.increment).toBe(new Sequence(105).increment);
+      let chosen = new Set(pictures.$list.map((_, i) => sequence.index(i + 1)));
+      expect(chosen.size).toBe(105);
     });
   });
 });
